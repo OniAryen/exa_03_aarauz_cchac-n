@@ -86,6 +86,156 @@ def not_found(error):
 
 
 # --------------------------------------------------
+# Article routes
+# --------------------------------------------------
+# a. Add a new article
+@app.route('/articulos', methods=['POST'])
+def create_articulo():
+    if not (request.json and
+            'titulo' in request.json and
+            'descripcion' in request.json and
+            'cuerpo' in request.json and
+            'autor' in request.json):
+        abort(400)
+
+    articulo = {
+        '_id': token(),
+        'titulo': request.json['titulo'],
+        'descripcion': request.json['descripcion'],
+        'cuerpo': request.json['cuerpo'],
+        'autor': request.json['autor'],
+        'fecha': fechaActual(),
+        'comentarios': []
+    }
+    try:
+        conex = contextDB()
+        conex.articulos.insert_one(articulo)
+        salida = {
+            "data": articulo
+        }
+    except Exception as expc:
+        print(expc)
+        abort(500)
+    return jsonify({'articulo': salida}), 201
+
+
+# b. List all articles ordered by date, descending
+@app.route('/articulos', methods=['GET'])
+def get_articulos():
+    try:
+        conex = contextDB()
+        datos = conex.articulos.find().sort('fecha', -1)
+
+        lista = []
+        for collect in datos:
+            lista.append({"id": collect['_id'],
+                          "titulo": collect['titulo'],
+                          "descripcion": collect['descripcion'],
+                          "cuerpo": collect['cuerpo'],
+                          "autor": collect['autor'],
+                          "fecha": collect['fecha'],
+                          "comentarios": collect['comentarios']})
+
+        data = {
+            "data": lista
+        }
+    except Exception as expc:
+        print(expc)
+        abort(500)
+    return jsonify(data), 200
+
+
+# c. Retrieve a specific article
+@app.route('/articulos/<string:articulo_id>', methods=['GET'])
+def get_articulo_id(articulo_id):
+    try:
+        conex = contextDB()
+        datos = conex.articulos.find_one({"_id":{"$eq":articulo_id}})
+
+        if datos is None:
+            abort(404)
+
+        data = {
+            "data": {"id": datos['_id'],
+                     "titulo": datos['titulo'],
+                     "descripcion": datos['descripcion'],
+                     "cuerpo": datos['cuerpo'],
+                     "autor": datos['autor'],
+                     "fecha": datos['fecha'],
+                     "comentarios": datos['comentarios']}
+        }
+    except Exception as expc:
+        print(expc)
+        abort(500)
+    return jsonify(data), 200
+
+
+# d. Update only the body of an article
+@app.route('/articulos/<string:articulo_id>', methods=['PUT'])
+def update_articulo(articulo_id):
+    try:
+        conex = contextDB()
+        datos = conex.articulos.find_one({"_id":{"$eq":articulo_id}})
+        if datos is None:
+            abort(404)
+        if 'cuerpo' not in request.json or request.json['cuerpo'] == '':
+            abort(400)
+
+        conex.articulos.update_one({'_id': datos['_id']},
+                                   {'$set': {'cuerpo': request.json['cuerpo']}})
+
+    except Exception as expc:
+        print(expc)
+        abort(500)
+    return jsonify({"modified": True}), 200
+
+
+# e. Delete an article
+@app.route('/articulos/<string:articulo_id>', methods=['DELETE'])
+def delete_articulo(articulo_id):
+    try:
+        conex = contextDB()
+        datos = conex.articulos.find_one({"_id":{"$eq":articulo_id}})
+        if datos is None:
+            abort(404)
+        conex.articulos.delete_one({'_id': datos['_id']})
+
+    except Exception as expc:
+        print(expc)
+        abort(404)
+    return jsonify({"deleted": True}), 200
+
+
+# f. Add a comment to a specific article
+@app.route('/articulos/<string:articulo_id>/comentarios', methods=['POST'])
+def create_comentario(articulo_id):
+    if not (request.json and
+            'comentario' in request.json and
+            'autor' in request.json):
+        abort(400)
+
+    try:
+        conex = contextDB()
+        datos = conex.articulos.find_one({"_id":{"$eq":articulo_id}})
+        if datos is None:
+            abort(404)
+
+        comentarios = datos['comentarios']
+        comentarios.append({
+            'comentario': request.json['comentario'],
+            'autor': request.json['autor'],
+            'fecha': fechaActual()
+        })
+
+        conex.articulos.update_one({'_id': datos['_id']},
+                                   {'$set': {'comentarios': comentarios}})
+    except Exception as expc:
+        print(expc)
+        abort(500)
+    return jsonify({"modified": True, "comentarios": comentarios}), 201
+
+
+# --------------------------------------------------
 # About route
 # --------------------------------------------------
 @app.route('/acerca-de', methods=['GET'])
